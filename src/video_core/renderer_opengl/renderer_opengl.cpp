@@ -236,7 +236,11 @@ void RendererOpenGL::RenderToMailbox(const Layout::FramebufferLayout& layout,
         // INTEL driver workaround. We can't delete the previous render sync object until we are
         // sure that the presentation is done
         if (frame->present_fence) {
+            // This is the only call in this section that blocks the CPU thread. glWaitSync below
+            // only makes the GPU wait, so it is not counted as blocked time.
+            const auto wait_begin = Core::PerfStats::Clock::now();
             glClientWaitSync(frame->present_fence, 0, GL_TIMEOUT_IGNORED);
+            system.perf_stats->AddBlockedTime(Core::PerfStats::Clock::now() - wait_begin);
         }
 
         // delete the draw fence if the frame wasn't presented

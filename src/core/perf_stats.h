@@ -25,7 +25,7 @@ public:
     explicit PerfStats(u64 title_id);
     ~PerfStats();
 
-    using Clock = std::chrono::high_resolution_clock;
+    using Clock = std::chrono::steady_clock;
 
     enum class PerfArticEventBits {
         NONE = 0,
@@ -100,6 +100,18 @@ public:
     /// Gets the host time spent on the last system frame, without the frame limiter wait.
     Clock::duration GetLastSystemFrameTime() const;
 
+    /// Records time the emulation thread spent blocked waiting for the display or the GPU
+    /// (for example for a free presentation frame). It is not CPU work, and is subtracted from
+    /// the work time of the current system frame. Call from the emulation thread only.
+    void AddBlockedTime(Clock::duration blocked);
+
+    /// Gets the host time of the last system frame minus the time spent blocked on the display
+    /// or the GPU, i.e. an estimate of the CPU work of that frame.
+    Clock::duration GetLastSystemFrameWorkTime() const;
+
+    /// Number of system frames completed so far. Changes exactly once per EndSystemFrame.
+    u64 GetSystemFrameSerial() const;
+
     /// Gets the number of game frames since the emulation started.
     u64 GetGameFrameCount() const;
 
@@ -169,6 +181,11 @@ private:
     Clock::duration previous_frame_length = Clock::duration::zero();
     /// Duration of the last system frame, from BeginSystemFrame to EndSystemFrame
     Clock::duration last_system_frame_time = Clock::duration::zero();
+    /// Same as above, minus the time spent blocked on the display or the GPU during that frame
+    Clock::duration last_system_frame_work_time = Clock::duration::zero();
+    /// Blocked time accumulated during the current system frame
+    Clock::duration current_blocked_time = Clock::duration::zero();
+    u64 system_frame_serial = 0;
     /// Visible duration for the frame prior to previous_frame_length
     Clock::duration previous_previous_frame_length = Clock::duration::zero();
 
@@ -190,7 +207,7 @@ private:
 
 class FrameLimiter {
 public:
-    using Clock = std::chrono::high_resolution_clock;
+    using Clock = std::chrono::steady_clock;
 
     void DoFrameLimiting(std::chrono::microseconds current_system_time_us);
 

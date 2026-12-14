@@ -237,11 +237,18 @@ void RendererVulkan::RenderToWindow(PresentWindow& window, const Layout::Framebu
                                     bool flipped) {
     if (!Settings::values.use_skip_duplicate_frames.GetValue() ||
         Core::PerfStats::game_frames_updated) {
+        // Waiting for a free frame (and for it to be presented) blocks on the display and the
+        // GPU. It is not CPU work, so it is reported separately to the performance statistics.
+        auto wait_begin = Core::PerfStats::Clock::now();
         Frame* frame = window.GetRenderFrame();
+        system.perf_stats->AddBlockedTime(Core::PerfStats::Clock::now() - wait_begin);
 
         if (layout.width != frame->width || layout.height != frame->height) {
+            // Only the waits are blocked time, recreating the frame is CPU work.
+            wait_begin = Core::PerfStats::Clock::now();
             window.WaitPresent();
             scheduler.Finish();
+            system.perf_stats->AddBlockedTime(Core::PerfStats::Clock::now() - wait_begin);
             window.RecreateFrame(frame, layout.width, layout.height);
         }
 

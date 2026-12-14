@@ -82,6 +82,12 @@ void PerfStats::EndSwap() {
     accumulated_swap_time += (Clock::now() - start_swap_time);
 }
 
+void PerfStats::AddBlockedTime(Clock::duration blocked) {
+    std::scoped_lock lock{object_mutex};
+
+    current_blocked_time += blocked;
+}
+
 void PerfStats::BeginSystemFrame() {
     std::scoped_lock lock{object_mutex};
 
@@ -99,6 +105,10 @@ void PerfStats::EndSystemFrame() {
     }
     accumulated_frametime += frame_time;
     last_system_frame_time = frame_time;
+    last_system_frame_work_time =
+        std::max(frame_time - current_blocked_time, Clock::duration::zero());
+    current_blocked_time = Clock::duration::zero();
+    system_frame_serial += 1;
     system_frames += 1;
 
     // TODO: Track previous frame times in a less stupid way. -OS
@@ -131,6 +141,16 @@ double PerfStats::GetMeanFrametime() const {
 PerfStats::Clock::duration PerfStats::GetLastSystemFrameTime() const {
     std::scoped_lock lock{object_mutex};
     return last_system_frame_time;
+}
+
+PerfStats::Clock::duration PerfStats::GetLastSystemFrameWorkTime() const {
+    std::scoped_lock lock{object_mutex};
+    return last_system_frame_work_time;
+}
+
+u64 PerfStats::GetSystemFrameSerial() const {
+    std::scoped_lock lock{object_mutex};
+    return system_frame_serial;
 }
 
 u64 PerfStats::GetGameFrameCount() const {
